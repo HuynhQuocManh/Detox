@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -147,7 +148,11 @@ fun AppDrawerScreen(
                     modifier = Modifier.testTag("drawer_settings_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Tune,
+                        imageVector = if (uiState.scheduleStatus.isDetoxActive) {
+                            Icons.Filled.Lock
+                        } else {
+                            Icons.Filled.Tune
+                        },
                         contentDescription = stringResource(R.string.cd_open_settings),
                         tint = MaterialTheme.colorScheme.onBackground
                     )
@@ -292,7 +297,10 @@ fun AppDrawerScreen(
                             items = appsInGroup,
                             key = { it.packageName }
                         ) { app ->
-                            val isAllowed = app.packageName in uiState.preferences.allowedPackages
+                            val configuredAllowed = remember(uiState.preferences) {
+                                uiState.preferences.allConfiguredAllowedPackages()
+                            }
+                            val isAllowed = app.packageName in configuredAllowed
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

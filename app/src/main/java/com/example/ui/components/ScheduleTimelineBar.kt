@@ -49,42 +49,47 @@ fun ScheduleTimelineBar(
 
             // Highlight scheduled detox interval(s)
             if (status.scheduleEnabled) {
-                val startFrac = (status.startMinutes / totalMinutes).coerceIn(0f, 1f)
-                val endFrac = (status.endMinutes / totalMinutes).coerceIn(0f, 1f)
+                val intervalsToDraw = status.timelineIntervals.ifEmpty {
+                    listOf(com.example.model.ScheduleInterval(status.startMinutes, status.endMinutes))
+                }
+                for (interval in intervalsToDraw) {
+                    val startFrac = (interval.startMinutes / totalMinutes).coerceIn(0f, 1f)
+                    val endFrac = (interval.endMinutes / totalMinutes).coerceIn(0f, 1f)
 
-                if (status.startMinutes == status.endMinutes) {
-                    drawRoundRect(
-                        color = activeFillColor,
-                        topLeft = Offset(0f, barTop),
-                        size = Size(size.width, barHeight),
-                        cornerRadius = corner
-                    )
-                } else if (status.startMinutes < status.endMinutes) {
-                    val left = startFrac * size.width
-                    val width = ((endFrac - startFrac) * size.width).coerceAtLeast(2.dp.toPx())
-                    drawRoundRect(
-                        color = activeFillColor,
-                        topLeft = Offset(left, barTop),
-                        size = Size(width, barHeight),
-                        cornerRadius = corner
-                    )
-                } else {
-                    // Overnight: [start -> 24:00] and [00:00 -> end]
-                    val rightStart = startFrac * size.width
-                    val rightWidth = (size.width - rightStart).coerceAtLeast(2.dp.toPx())
-                    drawRoundRect(
-                        color = activeFillColor,
-                        topLeft = Offset(rightStart, barTop),
-                        size = Size(rightWidth, barHeight),
-                        cornerRadius = corner
-                    )
-                    val leftWidth = (endFrac * size.width).coerceAtLeast(2.dp.toPx())
-                    drawRoundRect(
-                        color = activeFillColor,
-                        topLeft = Offset(0f, barTop),
-                        size = Size(leftWidth, barHeight),
-                        cornerRadius = corner
-                    )
+                    if (interval.startMinutes == interval.endMinutes) {
+                        drawRoundRect(
+                            color = activeFillColor,
+                            topLeft = Offset(0f, barTop),
+                            size = Size(size.width, barHeight),
+                            cornerRadius = corner
+                        )
+                    } else if (interval.startMinutes < interval.endMinutes) {
+                        val left = startFrac * size.width
+                        val width = ((endFrac - startFrac) * size.width).coerceAtLeast(2.dp.toPx())
+                        drawRoundRect(
+                            color = activeFillColor,
+                            topLeft = Offset(left, barTop),
+                            size = Size(width, barHeight),
+                            cornerRadius = corner
+                        )
+                    } else {
+                        // Overnight: [start -> 24:00] and [00:00 -> end]
+                        val rightStart = startFrac * size.width
+                        val rightWidth = (size.width - rightStart).coerceAtLeast(2.dp.toPx())
+                        drawRoundRect(
+                            color = activeFillColor,
+                            topLeft = Offset(rightStart, barTop),
+                            size = Size(rightWidth, barHeight),
+                            cornerRadius = corner
+                        )
+                        val leftWidth = (endFrac * size.width).coerceAtLeast(2.dp.toPx())
+                        drawRoundRect(
+                            color = activeFillColor,
+                            topLeft = Offset(0f, barTop),
+                            size = Size(leftWidth, barHeight),
+                            cornerRadius = corner
+                        )
+                    }
                 }
             }
 

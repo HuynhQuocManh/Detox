@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +30,20 @@ private val GrayscaleColorFilter = ColorFilter.colorMatrix(
     ColorMatrix().apply { setToSaturation(0f) }
 )
 
+private object AppIconBitmapCache {
+    private val cache = LruCache<Int, ImageBitmap>(96)
+
+    fun getOrCreate(drawable: Drawable): ImageBitmap? {
+        val key = System.identityHashCode(drawable)
+        cache.get(key)?.let { return it }
+        val created = runCatching {
+            drawable.toBitmap(width = 96, height = 96).asImageBitmap()
+        }.getOrNull() ?: return null
+        cache.put(key, created)
+        return created
+    }
+}
+
 @Composable
 fun MonochromeAppIcon(
     drawable: Drawable?,
@@ -36,11 +52,7 @@ fun MonochromeAppIcon(
     size: Dp = 32.dp
 ) {
     val imageBitmap = remember(drawable) {
-        drawable?.let {
-            runCatching {
-                it.toBitmap(width = 96, height = 96).asImageBitmap()
-            }.getOrNull()
-        }
+        drawable?.let { AppIconBitmapCache.getOrCreate(it) }
     }
 
     if (imageBitmap != null) {

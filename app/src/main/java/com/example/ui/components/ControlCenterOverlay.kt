@@ -29,10 +29,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Bluetooth
@@ -41,10 +45,13 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.SignalCellularOff
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeUp
@@ -77,7 +84,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DeviceControlState
+import com.example.model.DetoxScheduleCalculator
 import com.example.model.DetoxScheduleStatus
+import com.example.model.DetoxScoreCalculator
+import com.example.model.DetoxStatsUiState
 import kotlin.math.roundToInt
 
 @Composable
@@ -87,19 +97,22 @@ fun ControlCenterOverlay(
     dateText: String,
     controlState: DeviceControlState,
     scheduleStatus: DetoxScheduleStatus,
+    statsState: DetoxStatsUiState,
     isDarkMode: Boolean,
     onDismiss: () -> Unit,
-    onOpenInternet: () -> Unit,
-    onOpenBluetooth: () -> Unit,
+    onToggleWifi: () -> Unit,
+    onToggleMobileData: () -> Unit,
+    onToggleBluetooth: () -> Unit,
     onToggleFlashlight: () -> Unit,
     onCycleRingerMode: () -> Unit,
     onToggleDarkMode: () -> Unit,
-    onToggleManualDetox: () -> Unit,
+    onStartTestDetox: () -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onOpenDisplaySettings: () -> Unit,
     onMediaVolumeChange: (Int) -> Unit,
     onOpenCamera: () -> Unit,
     onOpenAlarms: () -> Unit,
+    onOpenStats: () -> Unit,
     onOpenDetoxSettings: () -> Unit,
     onOpenSystemSettings: () -> Unit
 ) {
@@ -170,6 +183,7 @@ fun ControlCenterOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                 ) {
@@ -251,13 +265,14 @@ fun ControlCenterOverlay(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Row 1 of monochrome tiles: Wi-Fi & Bluetooth
+                    // Row 1 of monochrome tiles: Wi-Fi, Mobile Data, Bluetooth
+                    val isStrictLocked = scheduleStatus.isDetoxActive
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val wifiActive = controlState.isWifiConnected || controlState.isWifiEnabled
-                        ControlTile(
+                        CompactConnectivityTile(
                             title = "Wi-Fi",
                             subtitle = when {
                                 controlState.isWifiConnected -> "Đã kết nối"
@@ -266,13 +281,34 @@ fun ControlCenterOverlay(
                             },
                             icon = if (wifiActive) Icons.Filled.Wifi else Icons.Outlined.WifiOff,
                             isActive = wifiActive,
-                            onClick = onOpenInternet,
+                            onClick = onToggleWifi,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("cc_wifi_tile")
                         )
 
-                        ControlTile(
+                        val mobileActive = controlState.isMobileDataConnected || controlState.isMobileDataEnabled
+                        CompactConnectivityTile(
+                            title = "Di động",
+                            subtitle = when {
+                                !controlState.hasCellularRadio -> "Không SIM"
+                                controlState.isMobileDataConnected -> "Đang dùng"
+                                controlState.isMobileDataEnabled -> "Đang bật"
+                                else -> "Đã tắt"
+                            },
+                            icon = if (mobileActive) {
+                                Icons.Filled.SignalCellularAlt
+                            } else {
+                                Icons.Filled.SignalCellularOff
+                            },
+                            isActive = mobileActive && controlState.hasCellularRadio,
+                            onClick = onToggleMobileData,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("cc_mobile_data_tile")
+                        )
+
+                        CompactConnectivityTile(
                             title = "Bluetooth",
                             subtitle = if (controlState.isBluetoothEnabled) "Đang bật" else "Đã tắt",
                             icon = if (controlState.isBluetoothEnabled) {
@@ -281,7 +317,7 @@ fun ControlCenterOverlay(
                                 Icons.Outlined.BluetoothDisabled
                             },
                             isActive = controlState.isBluetoothEnabled,
-                            onClick = onOpenBluetooth,
+                            onClick = onToggleBluetooth,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("cc_bluetooth_tile")
@@ -345,7 +381,7 @@ fun ControlCenterOverlay(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Row 3 of monochrome tiles: Monochrome Theme & Quick Detox
+                    // Row 3 of monochrome tiles: Monochrome Theme & Strict Detox
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -361,20 +397,26 @@ fun ControlCenterOverlay(
                                 .testTag("cc_theme_tile")
                         )
 
+                        val detoxSubtitle = when {
+                            scheduleStatus.isTestDetoxActive ->
+                                "Khóa · ${DetoxScheduleCalculator.formatCountdownSeconds(scheduleStatus.testDetoxRemainingSeconds)}"
+                            scheduleStatus.isScheduledWindowActive ->
+                                "Đang khóa cứng"
+                            else -> "Nhấn để Test"
+                        }
                         ControlTile(
                             title = "Detox",
-                            subtitle = when {
-                                scheduleStatus.isScheduledWindowActive -> "Theo lịch"
-                                scheduleStatus.isManualOverride -> "Bật thủ công"
-                                else -> "Đang tắt"
-                            },
-                            icon = if (scheduleStatus.isDetoxActive) {
-                                Icons.Filled.NightsStay
+                            subtitle = detoxSubtitle,
+                            icon = if (isStrictLocked) {
+                                Icons.Filled.Lock
                             } else {
                                 Icons.Outlined.NightsStay
                             },
-                            isActive = scheduleStatus.isDetoxActive,
-                            onClick = onToggleManualDetox,
+                            isActive = isStrictLocked,
+                            onClick = {
+                                onDismiss()
+                                onStartTestDetox()
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("cc_detox_tile")
@@ -427,7 +469,60 @@ fun ControlCenterOverlay(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Today's Screen Time & Detox Score quick jump row (Always accessible)
+                    val todayReport = statsState.todayReport
+                    val ccStatsLabel = if (statsState.hasUsagePermission && todayReport != null) {
+                        "Thống kê hôm nay: ${
+                            DetoxScoreCalculator.formatDurationShort(todayReport.summary.totalScreenTimeMs)
+                        } · ${todayReport.evaluation.score}/100đ"
+                    } else {
+                        "Xem thống kê & điểm Detox (0–100đ)"
+                    }
+                    Surface(
+                        onClick = {
+                            onDismiss()
+                            onOpenStats()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.background,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cc_stats_button")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.BarChart,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = ccStatsLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     // Bottom quick utility actions
                     Row(
@@ -459,8 +554,8 @@ fun ControlCenterOverlay(
                                 .testTag("cc_alarm_button")
                         )
                         UtilityChip(
-                            icon = Icons.Filled.Tune,
-                            label = "Lịch Detox",
+                            icon = if (isStrictLocked) Icons.Filled.Lock else Icons.Filled.Tune,
+                            label = if (isStrictLocked) "Đã khóa" else "Lịch Detox",
                             onClick = {
                                 onDismiss()
                                 onOpenDetoxSettings()
@@ -470,8 +565,8 @@ fun ControlCenterOverlay(
                                 .testTag("cc_detox_settings_button")
                         )
                         UtilityChip(
-                            icon = Icons.Filled.Settings,
-                            label = "Hệ thống",
+                            icon = if (isStrictLocked) Icons.Filled.Lock else Icons.Filled.Settings,
+                            label = if (isStrictLocked) "Khóa máy" else "Hệ thống",
                             onClick = {
                                 onDismiss()
                                 onOpenSystemSettings()
@@ -494,6 +589,76 @@ fun ControlCenterOverlay(
                             .background(MaterialTheme.colorScheme.outline)
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactConnectivityTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val containerColor = if (isActive) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val contentColor = if (isActive) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val subtitleColor = if (isActive) {
+        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.74f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val borderColor = if (isActive) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(78.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.Start
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                modifier = Modifier.size(20.dp),
+                tint = contentColor
+            )
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

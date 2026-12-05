@@ -10,4 +10,9 @@
     <string name="cd_camera_shortcut">Mở máy ảnh</string>
     <string name="cd_toggle_flashlight">Bật hoặc tắt đèn pin</string>
     <string name="cd_toggle_theme">Chuyển đổi nền đen trắng</string>
+    <string name="cd_open_stats">Mở thống kê và đánh giá Detox</string>
+    <string name="cd_refresh_stats">Làm mới thống kê sử dụng</string>
+    <string name="web_blocker_label">Tĩnh Detox - Chặn liên kết web</string>
+    <string name="device_admin_label">Tĩnh Detox - Quản trị khóa ứng dụng</string>
+    <string name="device_admin_description">Sử dụng chế độ Device Owner cấp hệ điều hành để tạm đóng băng ứng dụng bị ẩn và ngăn đổi giờ hệ thống trong thời gian Detox. Không dùng Accessibility, hoàn toàn tương thích app ngân hàng.</string>
 </resources>

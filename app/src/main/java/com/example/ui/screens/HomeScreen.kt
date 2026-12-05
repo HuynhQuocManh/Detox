@@ -28,18 +28,23 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LockClock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.DetoxScheduleCalculator
+import com.example.model.DetoxScoreCalculator
 import com.example.model.InstalledApp
 import com.example.ui.LauncherUiState
 import com.example.ui.components.MonochromeAppIcon
@@ -67,8 +73,10 @@ fun HomeScreen(
     onOpenControlCenter: () -> Unit,
     onOpenAppDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenStats: () -> Unit,
     onOpenAllowedApps: () -> Unit,
-    onOpenDialer: () -> Unit
+    onOpenDialer: () -> Unit,
+    onDismissBlockedAlert: () -> Unit
 ) {
     var verticalDragTotal by remember { mutableFloatStateOf(0f) }
 
@@ -185,7 +193,106 @@ fun HomeScreen(
                 onClick = onOpenSettings
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Daily Usage Stats & 100-Point Detox Evaluation Entry Card
+            DailyDetoxScorePill(
+                uiState = uiState,
+                onClick = onOpenStats
+            )
+
+            // Hard-blocked app ejection alert banner
+            uiState.blockedAppAlertName?.let { blockedName ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onBackground),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_blocked_app_alert")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Block,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Đã chặn: $blockedName",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Ứng dụng bị khóa trong giờ Detox nên tự động thoát ra.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = onDismissBlockedAlert) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.cd_close_control_center),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Reminder outside Detox if Device Owner OS-level Lock isn't activated yet
+            if (!uiState.scheduleStatus.isDetoxActive && !uiState.isDeviceOwnerActive) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    onClick = onOpenSettings,
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_enable_device_owner_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Kích hoạt Device Owner để khóa cứng cấp hệ điều hành",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
 
             // Section caption
             Row(
@@ -193,17 +300,26 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val activeCatsLabel = if (uiState.activeCategoryNames.isNotEmpty()) {
+                    " · ${uiState.activeCategoryNames.joinToString(" + ")}"
+                } else {
+                    ""
+                }
                 Text(
                     text = if (uiState.scheduleStatus.isDetoxActive) {
-                        "ỨNG DỤNG ĐƯỢC PHÉP (${uiState.visibleApps.size})"
+                        "ĐƯỢC PHÉP (${uiState.visibleApps.size})$activeCatsLabel"
                     } else {
                         "ỨNG DỤNG CHÍNH"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
 
                 if (uiState.scheduleStatus.isDetoxActive && uiState.hiddenAppsCount > 0) {
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Đã ẩn ${uiState.hiddenAppsCount} app",
                         style = MaterialTheme.typography.labelSmall,
@@ -322,7 +438,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Detox Settings Shortcut
+                // Detox Settings Shortcut (Shows Lock icon during active strict Detox)
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
@@ -330,7 +446,11 @@ fun HomeScreen(
                         .testTag("open_settings_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Settings,
+                        imageVector = if (uiState.scheduleStatus.isDetoxActive) {
+                            Icons.Filled.Lock
+                        } else {
+                            Icons.Filled.Settings
+                        },
                         contentDescription = stringResource(R.string.cd_open_settings),
                         tint = MaterialTheme.colorScheme.onBackground
                     )
@@ -338,6 +458,66 @@ fun HomeScreen(
             }
         }
     }
+}
+
+@Composable
+fun SettingsLockedDialog(
+    uiState: LauncherUiState,
+    onDismiss: () -> Unit
+) {
+    val status = uiState.scheduleStatus
+    val unlockCountdown = when {
+        status.isTestDetoxActive ->
+            "Tự động mở khóa sau ${DetoxScheduleCalculator.formatCountdownSeconds(status.testDetoxRemainingSeconds)}"
+        status.minutesUntilNextTransition > 0 ->
+            "Tự động mở khóa sau ${DetoxScheduleCalculator.formatDuration(status.minutesUntilNextTransition)} (${status.formattedRange})"
+        else -> "Đang trong khung giờ khóa nghiêm ngặt (${status.formattedRange})"
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        title = {
+            Text(
+                text = "Cài đặt đang bị khóa nghiêm ngặt",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Trong thời gian Detox, cả Cài đặt ứng dụng lẫn Cài đặt hệ thống đều bị khóa hoàn toàn để tránh tắt hoặc sửa lịch.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = unlockCountdown,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("settings_locked_dialog_ok")
+            ) {
+                Text(
+                    text = "Đã hiểu",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    )
 }
 
 @Composable
@@ -365,19 +545,21 @@ private fun DetoxStatusBanner(
     }
 
     val titleText = when {
-        status.isScheduledWindowActive -> "ĐANG DETOX · ${status.formattedRange}"
-        status.isManualOverride -> "DETOX THỦ CÔNG ĐANG BẬT"
+        status.isTestDetoxActive ->
+            "TEST DETOX · KHÓA NGHIÊM NGẶT · ${DetoxScheduleCalculator.formatCountdownSeconds(status.testDetoxRemainingSeconds)}"
+        status.isScheduledWindowActive ->
+            "KHÓA NGHIÊM NGẶT · ${status.formattedRange}"
         status.scheduleEnabled -> "BÌNH THƯỜNG · LỊCH ${status.formattedRange}"
         else -> "LỊCH DETOX ĐANG TẮT"
     }
 
     val subtitleText = when {
+        status.isTestDetoxActive ->
+            "Đã khóa Cài đặt & ${uiState.hiddenAppsCount} app · Chỉ mở ${uiState.visibleApps.size} app"
         status.isScheduledWindowActive && status.minutesUntilNextTransition > 0 ->
-            "Hiện lại tất cả sau ${DetoxScheduleCalculator.formatDuration(status.minutesUntilNextTransition)}"
-        status.isManualOverride ->
-            "Chỉ hiện ${uiState.visibleApps.size} ứng dụng được chọn"
+            "Khóa Cài đặt & ${uiState.hiddenAppsCount} app · Mở lại sau ${DetoxScheduleCalculator.formatDuration(status.minutesUntilNextTransition)}"
         status.scheduleEnabled && status.minutesUntilNextTransition > 0 ->
-            "Tự động ẩn app sau ${DetoxScheduleCalculator.formatDuration(status.minutesUntilNextTransition)}"
+            "Tự động khóa sau ${DetoxScheduleCalculator.formatDuration(status.minutesUntilNextTransition)}"
         else ->
             "Đang hiển thị toàn bộ ${uiState.allInstalledApps.size} ứng dụng"
     }
@@ -443,6 +625,55 @@ private fun DetoxStatusBanner(
 }
 
 @Composable
+private fun DailyDetoxScorePill(
+    uiState: LauncherUiState,
+    onClick: () -> Unit
+) {
+    val stats = uiState.statsState
+    val today = stats.todayReport
+    val titleText = if (stats.hasUsagePermission && today != null) {
+        val used = DetoxScoreCalculator.formatDurationShort(today.summary.totalScreenTimeMs)
+        "Hôm nay: $used · ${today.evaluation.score}/100 điểm (${today.evaluation.grade.badge})"
+    } else {
+        "Thống kê sử dụng & Tự đánh giá Detox (0–100đ)"
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_stats_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.cd_open_stats),
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun HomeAppRow(
     app: InstalledApp,
     showIcon: Boolean,
@@ -501,31 +732,33 @@ private fun EmptyDetoxHomeState(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = if (isDetoxActive) {
-                "Trong giờ Detox, mọi ứng dụng không nằm trong danh sách cho phép đều đã được ẩn hoàn toàn."
+                "Trong giờ Detox, mọi ứng dụng ngoài danh sách cho phép cùng phần Cài đặt đều đã được khóa hoàn toàn."
             } else {
                 "Hãy chọn các ứng dụng thiết yếu để ghim lên màn hình chính."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(18.dp))
-        Surface(
-            onClick = onChooseApps,
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .height(48.dp)
-                .testTag("empty_state_choose_apps_button")
-        ) {
-            Box(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                contentAlignment = Alignment.Center
+        if (!isDetoxActive) {
+            Spacer(modifier = Modifier.height(18.dp))
+            Surface(
+                onClick = onChooseApps,
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("empty_state_choose_apps_button")
             ) {
-                Text(
-                    text = "Chọn ứng dụng được phép",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
+                Box(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Chọn ứng dụng được phép",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
             }
         }
     }
